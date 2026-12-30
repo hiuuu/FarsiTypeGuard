@@ -1,0 +1,71 @@
+name: Build and Release
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main ]
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows-x64:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup MSVC x64 Developer Environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Configure CMake (Release x64)
+        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build FarsiTypeGuard & Tests (/W4 /WX)
+        run: cmake --build build
+
+      - name: Run Unit Tests
+        shell: pwsh
+        run: |
+          ctest --test-dir build --output-on-failure
+          .\build\ftg_tests.exe
+
+      - name: Package Release Assets
+        shell: pwsh
+        run: |
+          $tag = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME } else { 'dev' }
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item build/FarsiTypeGuard.exe dist/FarsiTypeGuard.exe -Force
+          $zipPath = "dist/FarsiTypeGuard-$tag-win64.zip"
+          Compress-Archive -Path dist/FarsiTypeGuard.exe, README.md, LICENSE -DestinationPath $zipPath -Force
+          $exeHash = (Get-FileHash dist/FarsiTypeGuard.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          $zipHash = (Get-FileHash $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          @(
+            "$exeHash  FarsiTypeGuard.exe",
+            "$zipHash  FarsiTypeGuard-$tag-win64.zip"
+          ) | Set-Content -Path dist/SHA256SUMS.txt -Encoding ascii
+
+      - name: Upload Build Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: FarsiTypeGuard-win64
+          path: |
+            dist/FarsiTypeGuard.exe
+            dist/FarsiTypeGuard-*-win64.zip
+            dist/SHA256SUMS.txt
+
+      - name: Create or Update GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: FarsiTypeGuard ${{ github.ref_name }}
+          generate_release_notes: true
+          files: |
+            dist/FarsiTypeGuard.exe
+            dist/FarsiTypeGuard-${{ github.ref_name }}-win64.zip
+            dist/SHA256SUMS.txt

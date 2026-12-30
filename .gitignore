@@ -1,0 +1,27 @@
+# Build & Release outputs
+build/
+dist/
+out/
+.vs/
+CMakeUserPresets.json
+
+# Compiled & packaged artifacts
+*.exe
+*.pdb
+*.obj
+*.o
+*.lib
+*.exp
+*.ilk
+*.idb
+*.res
+*.zip
+*.7z
+SHA256SUMS.txt
+
+# IDE / User files
+*.user
+*.suo
+*.sln.docstates
+.vscode/
+.idea/
